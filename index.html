@@ -222,7 +222,7 @@ canvas#c{position:fixed;left:0;top:0;display:block;image-rendering:pixelated}
   <button id="close">বন্ধ করুন</button>
 </div>
 <button id="phoneOpen" aria-label="মোবাইল">📱</button><button id="bagOpen" aria-label="ব্যাগ" title="ব্যাগ">🎒</button><button id="taskComplete" type="button">✓ TASK COMPLETE</button><div id="phone"><div class="phone-frame"><div class="phone-status"><span>9:41</span><span>▮▮▮ ◉ 100%</span></div><div class="phone-head"><b>Can A Beach</b><button id="phoneClose">×</button></div><div id="phoneHome" class="phone-home"><button class="app" data-app="messages"><i class="appicon msg">✉</i><b>Messages</b><small>2 new</small></button><button class="app" data-app="tasks"><i class="appicon tasks">✓</i><b>Tasks</b></button><button class="app" data-app="jobs"><i class="appicon jobs">💼</i><b>Jobs</b></button><button class="app" data-app="money"><i class="appicon money">৳</i><b>Money</b></button><button class="app" data-app="map"><i class="appicon map">🗺</i><b>Maps</b></button><button class="app" data-app="settings"><i class="appicon settings">⚙</i><b>Settings</b></button><button class="app" data-app="photos"><i class="appicon photos">🌈</i><b>Photos</b></button></div><div id="phonePage" class="phone-page"><div class="page-top"><button id="phoneBack">‹ Back</button><b id="phoneTitle">Messages</b></div><div id="phoneContent"></div></div><div class="phone-dock">●　●　●　●</div></div></div>
-<script>
+<script type="text/plain" id="cabGameSource">
 const $=id=>document.getElementById(id);
 const screen=$('c'),sg=screen.getContext('2d'),cv=document.createElement('canvas'),g=cv.getContext('2d');
 let W,H,S=3,LW,LH,TM=0,camX=0,camY=0,fxT=0,fxC='#fff';
@@ -241,8 +241,13 @@ const COLORS=['#d9534f','#2f7d5b','#3b6fb6','#e0a526','#7b4fa3','#333333'],NAMES
 const ITEMS=COLORS.map((c,i)=>({c,type:'shirt',name:NAMES[i]}));
 let SV={freshStartRevision:1,money:2440,econV2:1,color:COLORS[0],own:[COLORS[0]],houses:[],arrival:{version:1,met:{},jobs:{},rentedOnce:false,deliveryIntent:false,stay:null,paidJobs:0,seenNotice:false},motorbike:{owned:true,model:0,park:null},playerCar:{owned:false,model:0,park:null}};let startMenuOpen=true;
 // One-time fresh start requested by the player. Future reloads keep this new save.
-try{const old=JSON.parse(localStorage.getItem('wm3'));if(old&&old.own&&old.arrival&&old.freshStartRevision===1)SV=old;else if(old){localStorage.removeItem('wm3');}}catch(e){}
-const arrivalMode=!!SV.arrival;const ARR=SV.arrival||null;if(ARR){ARR.met=ARR.met||{};ARR.jobs=ARR.jobs||{};}SV.ledger=SV.ledger||[];let captureSession=null,sessionSaveError=false;const save=()=>{try{if(captureSession)captureSession();localStorage.setItem('wm3',JSON.stringify(SV));sessionSaveError=false;return true;}catch(e){sessionSaveError=true;return false;}};if(!SV.econV2){SV.money=Math.round((SV.money||0)*10);SV.ledger=SV.ledger.map(x=>({...x,delta:Math.round((x.delta||0)*10),balance:Math.round((x.balance||0)*10)}));SV.econV2=1;save();}
+// Keep the reset marker stable across all subsequent updates. Never erase a valid post-reset save.
+const CAB_SAVE_KEY='wm3',CAB_BACKUP_KEY='wm3_fresh_backup';
+function cabReadSave(key){try{const v=JSON.parse(localStorage.getItem(key));return v&&Array.isArray(v.own)&&v.arrival&&Number(v.freshStartRevision)>=1&&Number.isFinite(v.money)?v:null;}catch(e){return null;}}
+const cabPrimary=window.cabImportedSave||cabReadSave(CAB_SAVE_KEY),cabBackup=window.cabImportedSave?null:cabReadSave(CAB_BACKUP_KEY);delete window.cabImportedSave;
+if(cabPrimary||cabBackup)SV=(!cabPrimary||cabBackup&&Number(cabBackup.sessionSavedAt||0)>Number(cabPrimary.sessionSavedAt||0))?cabBackup:cabPrimary;
+let cabSessionReady=false,cabLastBackup=0;
+const arrivalMode=!!SV.arrival;const ARR=SV.arrival||null;if(ARR){ARR.met=ARR.met||{};ARR.jobs=ARR.jobs||{};}SV.ledger=SV.ledger||[];let captureSession=null,sessionSaveError=false;const save=(forceBackup=false)=>{if(!cabSessionReady)return false;try{if(captureSession)captureSession();const raw=JSON.stringify(SV);localStorage.setItem(CAB_SAVE_KEY,raw);if(localStorage.getItem(CAB_SAVE_KEY)!==raw)throw new Error("Save verification failed");sessionSaveError=false;if(forceBackup===true||Date.now()-cabLastBackup>=15000){try{localStorage.setItem(CAB_BACKUP_KEY,raw);cabLastBackup=Date.now();}catch(e){/* primary save remains valid */}}return true;}catch(e){sessionSaveError=true;return false;}};if(!SV.econV2){SV.money=Math.round((SV.money||0)*10);SV.ledger=SV.ledger.map(x=>({...x,delta:Math.round((x.delta||0)*10),balance:Math.round((x.balance||0)*10)}));SV.econV2=1;save();}
 
 // ---------- helpers ----------
 const mkc=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]};
@@ -4330,7 +4335,7 @@ function needTick(dt){const modal=ovl()||homeTransition||document.hidden||$('law
  if(!modal){const walking=me.mv&&!driving;NEEDS.hunger=needClamp(NEEDS.hunger-dt*(walking?.065:.045));NEEDS.hydration=needClamp(NEEDS.hydration-dt*(walking?.085:.055));NEEDS.energy=needClamp(NEEDS.energy+dt*(me.sit?.19:walking?-.07:-.035));NEEDS.mood=needClamp(NEEDS.mood+dt*(me.sit?.23:TK?.05:-.012));if(NEEDS.hunger<10||NEEDS.hydration<10)NEEDS.health=Math.max(35,NEEDS.health-dt*.045);needSaveT+=dt;needWarn-=dt;if(needWarn<=0&&(NEEDS.hunger<18||NEEDS.hydration<18||NEEDS.energy<15)){toast('Player Status কম — খাবার, পানি বা বিশ্রাম নিন।');needWarn=65;}if(needSaveT>=12){needSaveT=0;save();}}
  needUI+=dt;if(needUI>.35){needUI=0;needRefresh();}}
 const needUpdOld=upd;upd=function(dt){needUpdOld(dt);needTick(dt);};
-window.addEventListener('pagehide',save);needRefresh();
+needRefresh();
 
 
 // Economy balance — saved player economy; all values are fictional game currency.
@@ -5548,8 +5553,14 @@ function restoreSession(){const p=resumePoint;if(p&&Number.isFinite(p.tm)&&p.tm>
 }
 restoreSession();if(arrivalMode&&homeOpen)arrivalRoomUI();
 captureSession=()=>{const v=DRIVE_CAR?.riding?DRIVE_CAR:BIKE?.riding?BIKE:null;const mode=homeOpen?'home':DRIVE_CAR?.riding?'car':BIKE?.riding?'bike':'foot';SV.pos={x:v?v.x:me.x,y:v?v.y:me.y,dir:me.dir,mv:MAPV,tm:TM,mode,angle:v?v.angle:null,home:homeOpen?{x:homeActor.x,y:homeActor.y}:null};if(DRIVE_CAR&&SV.playerCar?.owned)SV.playerCar.park={x:DRIVE_CAR.x,y:DRIVE_CAR.y,angle:DRIVE_CAR.angle};if(BIKE&&SV.motorbike?.owned)SV.motorbike.park={x:BIKE.x,y:BIKE.y,angle:BIKE.angle};SV.sessionSavedAt=Date.now();};
-setInterval(()=>{if(!document.hidden&&!startMenuOpen)savePos();},1500);addEventListener('pagehide',savePos);addEventListener('beforeunload',savePos);document.addEventListener('visibilitychange',()=>{if(document.hidden)savePos();});
-const resumePhone=showPhonePage;showPhonePage=function(app){resumePhone(app);if(app!=='settings')return;const d=document.createElement('div');d.className='phone-card';const h=document.createElement('h4');h.textContent='Save & Continue';const p=document.createElement('p');p.textContent=resumeResult+'. Autosave every 1.5 seconds. Same browser and save slot required.';const b=document.createElement('button');b.textContent='Save Now';b.onclick=()=>{p.textContent=savePos()?'Saved • '+new Date(SV.sessionSavedAt).toLocaleTimeString():'Save failed: browser storage unavailable';};d.append(h,p,b);content.prepend(d);};
+function cabCheckpoint(){const ok=save(true);cabSaveIndicator(ok);return ok;}
+function cabSaveIndicator(ok){let el=document.getElementById('cabSaveWarning');if(ok){if(el)el.remove();return;}if(!el){el=document.createElement('button');el.id='cabSaveWarning';el.style.cssText='position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:110;max-width:65vw;padding:6px 10px;background:#833e2a;color:white;border:1px solid #e6b796;border-radius:8px;font:600 11px system-ui';el.textContent='Save unavailable • Export save';el.onclick=()=>{openPhone();showPhonePage('settings');};document.body.append(el);}}
+function cabExportSave(){if(captureSession)captureSession();return JSON.stringify({format:'can-a-beach-save-v1',savedAt:Date.now(),state:SV});}
+function cabDownloadSave(raw){const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Can_A_Beach_Save.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function cabPortablePanel(d,p){const exp=document.createElement('button');exp.textContent='Export save file';exp.onclick=()=>{cabCheckpoint();const raw=cabExportSave();cabDownloadSave(raw);p.textContent='Save file requested. Keep it in Files. If download is blocked, use Copy save below.';};const copy=document.createElement('button');copy.textContent='Show / Copy save code';copy.onclick=()=>{const raw=cabExportSave();let box=d.querySelector('textarea');if(!box){box=document.createElement('textarea');box.style.cssText='width:100%;height:86px;font:11px monospace;user-select:text;-webkit-user-select:text;';box.readOnly=true;d.append(box);}box.value=raw;box.focus();box.select();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(raw).then(()=>p.textContent='Save code copied. Keep it somewhere safe.').catch(()=>p.textContent='Select and copy the save code manually.');else p.textContent='Select and copy the save code manually.';};d.append(exp,copy);}
+
+setInterval(()=>{if(!document.hidden&&!startMenuOpen)cabCheckpoint();},5000);const cabExitCheckpoint=()=>{if(!startMenuOpen)cabCheckpoint();};addEventListener('pagehide',cabExitCheckpoint);addEventListener('beforeunload',cabExitCheckpoint);addEventListener('blur',cabExitCheckpoint);document.addEventListener('visibilitychange',()=>{if(document.hidden)cabExitCheckpoint();});
+const resumePhone=showPhonePage;showPhonePage=function(app){resumePhone(app);if(app!=='settings')return;const d=document.createElement('div');d.className='phone-card';const h=document.createElement('h4');h.textContent='Save & Continue';const p=document.createElement('p');p.textContent='Autosave every 5 seconds. '+(sessionSaveError?'Storage unavailable. Export a save file before closing.':'Last checkpoint: '+(SV.sessionSavedAt?new Date(SV.sessionSavedAt).toLocaleTimeString():'Not saved yet')+'. Use the same browser and website.');const b=document.createElement('button');b.textContent='Save Now';b.onclick=()=>{p.textContent=cabCheckpoint()?'Saved • '+new Date(SV.sessionSavedAt).toLocaleTimeString():'Save failed: browser storage unavailable';};const exit=document.createElement('button');exit.textContent='Save & Exit';exit.onclick=()=>{if(!cabCheckpoint()){p.textContent='Automatic storage failed. Export save file or copy save code before closing.';return;}closePhone();cabReturnMenu();};d.append(h,p,b,exit);cabPortablePanel(d,p);content.prepend(d);};
 
 // Advanced pursuit: independent dispatch units, line of sight and persisted search timer.
 const PUR= {officers:[],cars:[],level:0,dispatch:0,catchTime:0,last:null,seen:false,search:false,roadRetry:0};
@@ -6013,7 +6024,7 @@ const bcOldAdvance=bbAdvance;bbAdvance=function(stage,choice){if(!stage.startsWi
  else return false;BC.choices[stage]=choice;a.status='done';save();return true;};
 const bcOldPhone=showPhonePage;showPhonePage=function(app){bcOldPhone(app);if(!arrivalMode||!['tasks','story'].includes(app)||BC.phase!=='active'||!BC.facts.length)return;const root=content.querySelector('.rel-phone')||content,card=dailyCard('ব্যক্তিগত নোট','নিজের সিদ্ধান্ত ও জানা তথ্য');for(const f of BC.facts)card.append(npcIdElement('p',f.text));root.append(card);};
 
-hud();mshow();if(arrivalMode)savePos();draw();
+hud();mshow();cabSessionReady=true;draw();
 
 // Story UI update: opening menu with thumbnail art + persistent resume across updates.
 (function(){
@@ -6038,7 +6049,7 @@ hud();mshow();if(arrivalMode)savePos();draw();
  #startMenu .sm-pill{padding:5px 9px;border-radius:999px;background:#ffffff12;border:1px solid #ffffff18;}
  `;
  document.head.appendChild(style);
- const hasSave=!!resumePoint;
+ let hasSave=!!resumePoint;
  const menu=document.createElement('section');
  menu.id='startMenu';
  menu.innerHTML=`<div class="sm-panel" role="dialog" aria-modal="true" aria-label="Start menu">
@@ -6060,7 +6071,7 @@ hud();mshow();if(arrivalMode)savePos();draw();
  </div>`;
  document.body.appendChild(menu);
  const closeMenu=(mode='play')=>{
-   menu.classList.add('hidden');startMenuOpen=false;rel();if(arrivalMode){arrivalNotify(true);upd(0);draw();return;}
+   menu.classList.add('hidden');startMenuOpen=false;rel();if(arrivalMode){if(!hasSave)arrivalNotify(true);upd(0);draw();cabCheckpoint();return;}
    if(mode==='load'){
      note(hasSave?'Saved progress loaded.':'No save found yet.',2600);
    }else{
@@ -6069,13 +6080,8 @@ hud();mshow();if(arrivalMode)savePos();draw();
  };
  menu.querySelector('.play').onclick=()=>closeMenu('play');
  menu.querySelector('.load').onclick=()=>{if(!hasSave)return;closeMenu('load');};
- menu.querySelector('.quit').onclick=()=>{
-   savePos();
-   if(history.length>1){history.back();return;}
-   let closed=false;
-   try{window.close();closed=true;}catch(e){}
-   if(!closed)note('Exit করতে browser-এর back বা close ব্যবহার করুন।',3200);
- };
+ window.cabReturnMenu=()=>{startMenuOpen=true;rel();bikeResetInput();for(const k of Object.keys(keys))keys[k]=0;hasSave=true;menu.querySelector('.play').textContent='PLAY / CONTINUE';menu.querySelector('.load').disabled=false;menu.querySelector('.sm-copy p:last-child').textContent='Progress saved • continue from your last location.';menu.classList.remove('hidden');document.dispatchEvent(new Event('cab-pause'));};
+ menu.querySelector('.quit').onclick=()=>{if(!cabCheckpoint()){menu.querySelector('.sm-copy p:last-child').textContent='Save failed. Browser storage is unavailable.';return;}menu.querySelector('.sm-copy p:last-child').textContent='Progress saved. You can safely close this tab.';try{window.close();}catch(e){}};
  addEventListener('keydown',e=>{if(menu.classList.contains('hidden'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();closeMenu('play');}});
 })();
 
@@ -6106,7 +6112,7 @@ if(!arrivalMode&&SV.act<0)setTimeout(()=>note('ইনবক্সে নতু�
  // Play/Load is the user gesture required on mobile browsers.
  document.addEventListener('click',()=>{if(!startMenuOpen&&cfg.musicOn&&(!ctx||ctx.state!=='running'||!source))void syncMusic();});
  document.addEventListener('keydown',()=>{if(!startMenuOpen&&cfg.musicOn&&(!ctx||ctx.state!=='running'||!source))void syncMusic();});
- document.addEventListener('visibilitychange',()=>{void syncMusic();});
+ document.addEventListener('visibilitychange',()=>{void syncMusic();});document.addEventListener('cab-pause',()=>{void syncMusic();});
  window.addEventListener('pagehide',()=>{if(ctx?.state==='running')void ctx.suspend().catch(()=>{});});
  window.addEventListener('pageshow',()=>{if(!startMenuOpen)void syncMusic();});
  const before=showPhonePage;
@@ -6123,6 +6129,21 @@ if(!arrivalMode&&SV.act<0)setTimeout(()=>note('ইনবক্সে নতু�
  };
 })();
 
+</script>
+<script>
+(function(){
+ const valid=v=>v&&Array.isArray(v.own)&&v.arrival&&Number(v.freshStartRevision)>=1&&Number.isFinite(v.money)&&(!v.pos||(Number.isFinite(v.pos.x)&&Number.isFinite(v.pos.y)));
+ const read=k=>{try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}};
+ const source=document.getElementById('cabGameSource');let started=false;
+ function launch(state){if(started)return;started=true;if(state)window.cabImportedSave=state;document.getElementById('cabRestoreGate')?.remove();const script=document.createElement('script');script.textContent=source.textContent;source.remove();document.body.append(script);}
+ const has=valid(read('wm3'))||valid(read('wm3_fresh_backup'));
+ if(has){launch();return;}
+ let available=false;try{localStorage.setItem('cab_storage_probe','ok');available=localStorage.getItem('cab_storage_probe')==='ok';localStorage.removeItem('cab_storage_probe');}catch(e){}
+ const gate=document.createElement('section');gate.id='cabRestoreGate';gate.style.cssText='position:fixed;inset:0;z-index:99999;background:#101d1a;color:#e6eee8;display:grid;place-items:center;padding:20px;overflow:auto;font:15px system-ui';gate.innerHTML='<div style="width:min(390px,100%);max-height:95vh;overflow:auto;background:#1a2e27;padding:24px;border-radius:20px;border:1px solid #547465;box-sizing:border-box"><h2 style="margin:0 0 12px">Can A Beach</h2><h3>Continue your game</h3><p id="cabGateStatus"></p><button id="cabNewGame" style="width:100%;padding:13px;background:#87d993;color:#102619;border:0;border-radius:10px;font-weight:bold">Start new game</button><p>Have a saved game? Import it below.</p><input type="file" accept=".json,application/json,text/plain" id="cabImportFile" style="width:100%;color:white;margin-bottom:12px"><textarea id="cabImportCode" placeholder="Or paste your save code" style="width:100%;height:75px;box-sizing:border-box;color:#17241e;background:white;user-select:text;-webkit-user-select:text"></textarea><button id="cabImportButton" style="width:100%;margin-top:8px;padding:12px;border-radius:10px;border:0">Restore save</button><p id="cabImportError" role="alert" style="color:#ffd3a6"></p></div>';document.body.append(gate);
+ gate.querySelector('#cabGateStatus').textContent=available?'No saved game was found in this browser. If you played in another preview, import your saved game.':'This viewer does not provide writable browser storage. Use Safari on the online game for automatic saves, or export/import a save file each session.';
+ function load(raw){try{const obj=JSON.parse(raw),v=obj.format==='can-a-beach-save-v1'?obj.state:obj;if(!valid(v))throw Error('Invalid save');launch(v);}catch(e){gate.querySelector('#cabImportError').textContent='Invalid save file or code. No progress has been changed.';}}
+ gate.querySelector('#cabNewGame').onclick=()=>launch();gate.querySelector('#cabImportButton').onclick=()=>load(gate.querySelector('#cabImportCode').value);gate.querySelector('#cabImportFile').onchange=e=>{const f=e.target.files?.[0];if(!f)return;const reader=new FileReader();reader.onload=()=>load(String(reader.result));reader.onerror=()=>gate.querySelector('#cabImportError').textContent='Unable to read file.';reader.readAsText(f);};
+})();
 </script>
 
 </body>
