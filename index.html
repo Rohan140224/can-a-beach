@@ -8743,7 +8743,11 @@ const CD=SV.cDelivery=Object.assign({version:1,profile:null,approved:false,onlin
  @media(min-width:700px){#cabActionRail{width:185px}}
  `;document.head.append(css);
  // Never cover driving controls; retain each original button's own visibility logic.
- const old=uiTime;uiTime=function(){const ret=old();rail.style.visibility=(BIKE.riding||DRIVE_CAR?.riding||ovl()||TK||startMenuOpen)?'hidden':'visible';return ret;};
+ function syncActionRail(){rail.style.visibility=(BIKE.riding||DRIVE_CAR?.riding||ovl()||TK||startMenuOpen)?'hidden':'visible';}
+ const old=uiTime;uiTime=function(){const ret=old();syncActionRail();return ret;};
+ // The original timer captured an older uiTime function. Refresh on world frames and phone close instead.
+ const railUpd=upd;upd=function(dt){const ret=railUpd(dt);syncActionRail();return ret;};
+ const railClose=closePhone;closePhone=function(){const ret=railClose();syncActionRail();bikeUI();driveCarUI();return ret;};$('phoneClose').onclick=closePhone;
 })();
 
 
